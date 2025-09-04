@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Biblioteca Pessoal</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Quill Rich Text Editor -->
+    <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+    <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Ícones (Lucide) -->
+    <script src="https://unpkg.com/lucide@0.292.0/dist/umd/lucide.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        /* Custom scrollbar for a better look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; /* slate-100 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; /* slate-300 */
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; /* slate-400 */
+        }
+        /* Quill editor height */
+        #editor-container {
+            height: 300px;
+        }
+        .ql-toolbar.ql-snow {
+            border-top-left-radius: 0.5rem;
+            border-top-right-radius: 0.5rem;
+            border-color: #e2e8f0; /* slate-200 */
+        }
+        .ql-container.ql-snow {
+            border-bottom-left-radius: 0.5rem;
+            border-bottom-right-radius: 0.5rem;
+            border-color: #e2e8f0; /* slate-200 */
+        }
+        /* Custom styles for active state */
+        .sidebar-item.active {
+            background-color: #e0f2fe; /* sky-100 */
+            color: #0c4a6e; /* sky-900 */
+            font-weight: 600;
+        }
+        .list-item.active {
+            background-color: #f0f9ff; /* sky-50 */
+            border-left: 4px solid #0ea5e9; /* sky-500 */
+        }
+        .tag-filter.active {
+            background-color: #0ea5e9; /* sky-500 */
+            color: white;
+        }
+        /* Estilo para o botão de salvar desabilitado */
+        .btn-disabled {
+            background-color: #a1a1aa; /* zinc-400 */
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="antialiased text-slate-800">
+
+    <!-- Tela de Carregamento Inicial -->
+    <div id="initial-loading-screen" class="fixed inset-0 bg-white flex flex-col items-center justify-center transition-opacity duration-500 z-50">
+        <svg class="animate-spin h-10 w-10 text-sky-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="mt-4 text-lg text-slate-600">Conectando ao sistema...</p>
+    </div>
+
+    <!-- Tela de Login / Registro -->
+    <div id="auth-screen" class="fixed inset-0 bg-slate-100 flex items-center justify-center z-40 hidden">
+        <div class="w-full max-w-md p-8 bg-white rounded-xl shadow-lg">
+            <div class="text-center mb-8">
+                <i data-lucide="library" class="mx-auto h-12 w-12 text-sky-600"></i>
+                <h2 id="auth-title" class="mt-6 text-3xl font-bold text-gray-900">Acesse sua Biblioteca</h2>
+                <p class="mt-2 text-sm text-gray-600">Entre com sua conta para sincronizar entre dispositivos.</p>
+            </div>
+            <form id="auth-form">
+                <div class="space-y-4">
+                    <div>
+                        <label for="email" class="sr-only">Email</label>
+                        <input id="email" name="email" type="email" autocomplete="email" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Seu e-mail">
+                    </div>
+                    <div>
+                        <label for="password" class="sr-only">Senha</label>
+                        <input id="password" name="password" type="password" autocomplete="current-password" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Sua senha (mínimo 6 caracteres)">
+                    </div>
+                </div>
+                <p id="auth-error" class="mt-2 text-center text-sm text-red-600 h-4"></p>
+                <div class="mt-6">
+                    <button type="submit" id="auth-submit-btn" class="w-full px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-700 font-semibold">Entrar</button>
+                </div>
+            </form>
+            <div class="mt-6 text-center text-sm">
+                <button id="auth-toggle-btn" class="font-medium text-sky-600 hover:text-sky-500">
+                    Não tem uma conta? Crie uma agora.
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Conteúdo principal do App (inicialmente oculto) -->
+    <div id="main-app" class="flex h-screen bg-slate-50 hidden">
+        <!-- Sidebar -->
+        <aside class="w-80 bg-white border-r border-slate-200 flex flex-col">
+            <div class="p-4 border-b border-slate-200 flex items-center gap-3">
+                <div class="p-2 bg-sky-500 rounded-lg">
+                    <i data-lucide="library" class="text-white"></i>
+                </div>
+                <h1 class="text-xl font-bold text-slate-800">Minha Biblioteca</h1>
+            </div>
+
+            <nav class="p-4 space-y-2 flex-1">
+                <button onclick="changeView('book')" class="sidebar-item w-full flex items-center gap-3 px-4 py-2 text-slate-600 rounded-lg hover:bg-slate-100 transition-colors duration-200">
+                    <i data-lucide="book-marked" class="w-5 h-5"></i>
+                    <span>Minha Biblioteca</span>
+                </button>
+                <button onclick="changeView('article')" class="sidebar-item w-full flex items-center gap-3 px-4 py-2 text-slate-600 rounded-lg hover:bg-slate-100 transition-colors duration-200">
+                    <i data-lucide="file-text" class="w-5 h-5"></i>
+                    <span>Meus Artigos</span>
+                </button>
+                <button onclick="changeView('wishlist')" class="sidebar-item w-full flex items-center gap-3 px-4 py-2 text-slate-600 rounded-lg hover:bg-slate-100 transition-colors duration-200">
+                    <i data-lucide="star" class="w-5 h-5"></i>
+                    <span>Lista de Desejos</span>
+                </button>
+            </nav>
+
+            <div class="p-4 border-t border-slate-200">
+                 <button id="logout-btn" class="w-full flex items-center gap-3 px-4 py-2 text-slate-600 rounded-lg hover:bg-red-50 hover:text-red-700 transition-colors duration-200">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                    <span>Sair</span>
+                </button>
+                <p id="user-email-display" class="mt-4 text-xs text-slate-500 break-all text-center"></p>
+            </div>
+        </aside>
+
+        <!-- List Panel -->
+        <div class="w-96 border-r border-slate-200 flex flex-col bg-slate-50">
+            <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                <h2 id="list-title" class="text-lg font-semibold">Minha Biblioteca</h2>
+                <button onclick="openAddItemModal()" class="bg-sky-600 text-white px-3 py-1.5 rounded-lg flex items-center gap-2 hover:bg-sky-700 transition-shadow duration-200 shadow-sm hover:shadow-md">
+                    <i data-lucide="plus" class="w-5 h-5"></i>
+                    <span>Adicionar</span>
+                </button>
+            </div>
+            <div id="tag-filters-container" class="p-2 border-b border-slate-200 bg-slate-100/50">
+                <!-- Filtros de Tag serão inseridos aqui -->
+            </div>
+            <div id="items-list" class="flex-1 overflow-y-auto">
+                <!-- Itens da lista serão inseridos aqui -->
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-8 overflow-y-auto">
+            <div id="empty-state" class="h-full flex flex-col items-center justify-center text-center text-slate-500">
+                 <i data-lucide="book-open" class="w-24 h-24 mb-4 text-slate-300"></i>
+                <h3 class="text-2xl font-semibold">Bem-vindo(a) à sua biblioteca!</h3>
+                <p class="mt-2 max-w-md">Selecione um item da lista à esquerda para ver os detalhes ou adicione um novo livro, artigo ou desejo para começar a organizar sua coleção.</p>
+            </div>
+            <div id="item-details" class="hidden">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h2 id="detail-title" class="text-4xl font-bold text-slate-900"></h2>
+                        <p id="detail-author" class="text-xl text-slate-500 mt-1"></p>
+                        <div id="detail-tags" class="mt-4 flex flex-wrap gap-2"></div>
+                    </div>
+                    <div class="flex gap-2">
+                        <a id="detail-pdf-link" href="#" target="_blank" class="bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-blue-600 transition-colors duration-200 hidden">
+                            <i data-lucide="file-type-2" class="w-5 h-5"></i>
+                            <span>Abrir PDF</span>
+                        </a>
+                         <button onclick="deleteSelectedItem()" class="bg-red-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-red-600 transition-colors duration-200">
+                            <i data-lucide="trash-2" class="w-5 h-5"></i>
+                            <span>Excluir</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="text-lg font-semibold mb-3 text-slate-700">Resumo e Anotações</h3>
+                    <div id="editor-container"></div>
+                    <button onclick="saveSummary()" class="mt-4 bg-emerald-600 text-white px-5 py-2 rounded-lg hover:bg-emerald-700 transition-colors duration-200 flex items-center gap-2">
+                        <i data-lucide="save" class="w-5 h-5"></i>
+                        <span>Salvar Anotações</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add/Edit Item Modal -->
+    <div id="add-item-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-40">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-8 m-4">
+            <h3 class="text-2xl font-bold mb-6">Adicionar Novo Item</h3>
+            <form id="add-item-form">
+                <div class="space-y-4">
+                    <div>
+                        <label for="item-type" class="block text-sm font-medium text-slate-700 mb-1">Tipo de Item</label>
+                        <select id="item-type" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <option value="book">Livro</option>
+                            <option value="article">Artigo</option>
+                            <option value="wishlist">Item na Lista de Desejos</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="item-title" class="block text-sm font-medium text-slate-700 mb-1">Título</label>
+                        <input type="text" id="item-title" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Ex: O Guia do Mochileiro das Galáxias">
+                    </div>
+                    <div>
+                        <label for="item-author" class="block text-sm font-medium text-slate-700 mb-1">Autor/Autores</label>
+                        <input type="text" id="item-author" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Ex: Douglas Adams">
+                    </div>
+                    <div>
+                        <label for="item-tags" class="block text-sm font-medium text-slate-700 mb-1">Tags (separadas por vírgula)</label>
+                        <input type="text" id="item-tags" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="Ex: literatura, filosofia, teologia">
+                    </div>
+                    <div>
+                        <label for="item-pdf-link" class="block text-sm font-medium text-slate-700 mb-1">Link para o PDF (Opcional)</label>
+                        <input type="url" id="item-pdf-link" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" placeholder="https://exemplo.com/livro.pdf">
+                    </div>
+                </div>
+                <div class="mt-8 flex justify-end gap-3">
+                    <button type="button" onclick="closeAddItemModal()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">Cancelar</button>
+                    <button type="submit" id="save-item-btn" class="px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-700">Salvar Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+     <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 ease-out z-50 flex items-center gap-3">
+        <i id="toast-icon" data-lucide="check-circle" class="text-emerald-400"></i>
+        <span id="toast-message"></span>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-confirm-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-8 m-4 text-center">
+            <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                 <i data-lucide="alert-triangle" class="h-6 w-6 text-red-600"></i>
+            </div>
+            <h3 class="text-lg leading-6 font-medium text-gray-900 mt-5">Excluir Item</h3>
+            <div class="mt-2">
+                <p class="text-sm text-gray-500">
+                    Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.
+                </p>
+            </div>
+            <div class="mt-8 flex justify-center gap-4">
+                <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 w-24">
+                    Cancelar
+                </button>
+                <button type="button" onclick="confirmDeletion()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 w-24">
+                    Excluir
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, getDoc, updateDoc, deleteDoc, query, where, setLogLevel } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        
+        // --- Variáveis Globais ---
+        let db, auth;
+        
+        // --- Estado da Aplicação ---
+        let state = {
+            currentView: 'book',
+            allItems: [],
+            selectedItemId: null,
+            userId: null,
+            activeTagFilter: null,
+            unsubscribe: null,
+            isLogin: true 
+        };
+
+        let quill;
+        
+        // --- Funções de Notificação (Toast) ---
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMessage.textContent = message;
+            
+            toast.classList.remove('bg-slate-800', 'bg-red-800');
+            toastIcon.removeAttribute('data-lucide');
+            
+            if (type === 'success') {
+                toast.classList.add('bg-slate-800');
+                toastIcon.setAttribute('data-lucide', 'check-circle');
+                toastIcon.setAttribute('class', 'text-emerald-400');
+            } else {
+                toast.classList.add('bg-red-800');
+                toastIcon.setAttribute('data-lucide', 'alert-circle');
+                toastIcon.setAttribute('class', 'text-red-400');
+            }
+            
+            lucide.createIcons();
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // --- Funções da UI ---
+
+        function initializeUI() {
+            lucide.createIcons();
+            quill = new Quill('#editor-container', {
+                theme: 'snow',
+                modules: {
+                    toolbar: [
+                        [{ 'header': [1, 2, 3, false] }],
+                        ['bold', 'italic', 'underline', 'strike'],
+                        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                        ['link', 'blockquote'],
+                        ['clean']
+                    ]
+                }
+            });
+            document.getElementById('add-item-form').addEventListener('submit', handleAddItem);
+            document.getElementById('auth-form').addEventListener('submit', handleAuthFormSubmit);
+            document.getElementById('auth-toggle-btn').addEventListener('click', toggleAuthMode);
+            document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+            updateActiveViewButton();
+        }
+
+        function renderTagFilters() {
+            const container = document.getElementById('tag-filters-container');
+            container.innerHTML = '';
+            
+            const currentViewItems = state.allItems.filter(item => item.type === state.currentView);
+            const tags = new Set(currentViewItems.flatMap(item => item.tags || []));
+
+            if (tags.size === 0) {
+                 container.innerHTML = `<div class="text-xs text-center text-slate-400 p-2">Nenhuma tag encontrada.</div>`;
+                 return;
+            }
+
+            const sortedTags = [...tags].sort((a,b) => a.localeCompare(b));
+
+            const allBtn = document.createElement('button');
+            allBtn.textContent = 'Todas';
+            allBtn.className = `tag-filter text-xs px-2 py-1 rounded-full mr-2 mb-2 transition-colors ${state.activeTagFilter === null ? 'active' : 'bg-slate-200 hover:bg-slate-300'}`;
+            allBtn.onclick = () => filterByTag(null);
+            container.appendChild(allBtn);
+
+            sortedTags.forEach(tag => {
+                const tagBtn = document.createElement('button');
+                tagBtn.textContent = tag;
+                tagBtn.className = `tag-filter text-xs px-2 py-1 rounded-full mr-2 mb-2 transition-colors ${state.activeTagFilter === tag ? 'active' : 'bg-slate-200 hover:bg-slate-300'}`;
+                tagBtn.onclick = () => filterByTag(tag);
+                container.appendChild(tagBtn);
+            });
+        }
+
+        function renderItemsList() {
+            const listContainer = document.getElementById('items-list');
+            listContainer.innerHTML = '';
+            
+            let filteredItems = state.allItems.filter(item => item.type === state.currentView);
+            
+            if (state.activeTagFilter) {
+                filteredItems = filteredItems.filter(item => item.tags && item.tags.includes(state.activeTagFilter));
+            }
+
+            if (filteredItems.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="p-8 text-center text-slate-500">
+                        <p>Nenhum item encontrado.</p>
+                        <p class="text-sm mt-2">${state.activeTagFilter ? `Limpe o filtro de tag para ver todos os itens.` : `Clique em "Adicionar" para começar.`}</p>
+                    </div>`;
+                return;
+            }
+
+            filteredItems.sort((a, b) => a.title.localeCompare(b.title));
+
+            filteredItems.forEach(item => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = `list-item p-4 border-b border-slate-200 cursor-pointer hover:bg-slate-100 ${item.id === state.selectedItemId ? 'active' : ''}`;
+                itemDiv.onclick = () => selectItem(item.id);
+
+                const tagsHTML = (item.tags && item.tags.length > 0) 
+                    ? `<div class="flex flex-wrap gap-1 mt-2">
+                        ${item.tags.map(tag => `<span class="text-xs bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full">${tag}</span>`).join('')}
+                       </div>`
+                    : '';
+
+                itemDiv.innerHTML = `
+                    <h4 class="font-semibold text-slate-800 truncate">${item.title}</h4>
+                    <p class="text-sm text-slate-500 truncate">${item.author}</p>
+                    ${tagsHTML}
+                `;
+                listContainer.appendChild(itemDiv);
+            });
+        }
+
+        function updateDetailsView() {
+            const detailsPanel = document.getElementById('item-details');
+            const emptyStatePanel = document.getElementById('empty-state');
+            
+            if (!state.selectedItemId) {
+                detailsPanel.classList.add('hidden');
+                emptyStatePanel.classList.remove('hidden');
+                return;
+            }
+            
+            const selectedItem = state.allItems.find(item => item.id === state.selectedItemId);
+            if (!selectedItem) {
+                 state.selectedItemId = null;
+                 updateDetailsView();
+                 return;
+            }
+
+            emptyStatePanel.classList.add('hidden');
+            detailsPanel.classList.remove('hidden');
+
+            document.getElementById('detail-title').textContent = selectedItem.title;
+            document.getElementById('detail-author').textContent = selectedItem.author;
+            
+            const tagsContainer = document.getElementById('detail-tags');
+            tagsContainer.innerHTML = '';
+            if (selectedItem.tags && selectedItem.tags.length > 0) {
+                selectedItem.tags.forEach(tag => {
+                    const tagEl = document.createElement('span');
+                    tagEl.className = 'bg-slate-200 text-slate-700 text-sm font-medium px-3 py-1 rounded-full';
+                    tagEl.textContent = tag;
+                    tagsContainer.appendChild(tagEl);
+                });
+            }
+
+            const pdfLink = document.getElementById('detail-pdf-link');
+            if (selectedItem.pdfUrl && selectedItem.pdfUrl.trim() !== '') {
+                pdfLink.href = selectedItem.pdfUrl;
+                pdfLink.classList.remove('hidden');
+            } else {
+                pdfLink.classList.add('hidden');
+            }
+            
+            quill.clipboard.dangerouslyPasteHTML(selectedItem.summary || '');
+        }
+        
+        window.changeView = (view) => {
+            state.currentView = view;
+            state.selectedItemId = null;
+            state.activeTagFilter = null;
+            updateActiveViewButton();
+            updateListTitle();
+            renderTagFilters();
+            renderItemsList();
+            updateDetailsView();
+        }
+
+        window.filterByTag = (tag) => {
+            state.activeTagFilter = tag;
+            renderTagFilters();
+            renderItemsList();
+        }
+
+        function updateActiveViewButton() {
+            document.querySelectorAll('.sidebar-item').forEach(btn => btn.classList.remove('active'));
+            const activeButton = document.querySelector(`.sidebar-item[onclick="changeView('${state.currentView}')"]`);
+            if (activeButton) activeButton.classList.add('active');
+        }
+        
+        function updateListTitle() {
+            const titles = { book: 'Minha Biblioteca', article: 'Meus Artigos', wishlist: 'Lista de Desejos' };
+            document.getElementById('list-title').textContent = titles[state.currentView];
+        }
+
+        window.selectItem = (itemId) => {
+            state.selectedItemId = itemId;
+            renderItemsList();
+            updateDetailsView();
+        }
+
+        window.openAddItemModal = () => {
+            document.getElementById('add-item-modal').classList.remove('hidden');
+            document.getElementById('item-type').value = state.currentView;
+        }
+
+        window.closeAddItemModal = () => {
+            document.getElementById('add-item-modal').classList.add('hidden');
+            document.getElementById('add-item-form').reset();
+        }
+
+        window.closeDeleteModal = () => {
+            document.getElementById('delete-confirm-modal').classList.add('hidden');
+        }
+
+        // --- Funções de Autenticação ---
+
+        function toggleAuthMode() {
+            state.isLogin = !state.isLogin;
+            const title = document.getElementById('auth-title');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const toggleBtn = document.getElementById('auth-toggle-btn');
+            document.getElementById('auth-error').textContent = '';
+
+            if (state.isLogin) {
+                title.textContent = 'Acesse sua Biblioteca';
+                submitBtn.textContent = 'Entrar';
+                toggleBtn.textContent = 'Não tem uma conta? Crie uma agora.';
+            } else {
+                title.textContent = 'Crie sua Conta';
+                submitBtn.textContent = 'Registrar';
+                toggleBtn.textContent = 'Já tem uma conta? Faça o login.';
+            }
+        }
+
+        async function handleAuthFormSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const errorP = document.getElementById('auth-error');
+            errorP.textContent = '';
+
+            try {
+                if (state.isLogin) {
+                    await signInWithEmailAndPassword(auth, email, password);
+                } else {
+                    await createUserWithEmailAndPassword(auth, email, password);
+                }
+            } catch (error) {
+                console.error("Erro de autenticação:", error.code);
+                switch (error.code) {
+                    case 'auth/operation-not-allowed':
+                        errorP.textContent = 'Erro: Ative o login por Email/Senha no seu painel Firebase.';
+                        break;
+                    case 'auth/invalid-email':
+                        errorP.textContent = 'Formato de e-mail inválido.';
+                        break;
+                    case 'auth/user-not-found':
+                    case 'auth/invalid-credential':
+                        errorP.textContent = 'E-mail ou senha incorretos.';
+                        break;
+                    case 'auth/wrong-password':
+                        errorP.textContent = 'Senha incorreta.';
+                        break;
+                    case 'auth/email-already-in-use':
+                        errorP.textContent = 'Este e-mail já está em uso.';
+                        break;
+                    case 'auth/weak-password':
+                        errorP.textContent = 'A senha deve ter pelo menos 6 caracteres.';
+                        break;
+                    default:
+                        errorP.textContent = 'Ocorreu um erro. Tente novamente.';
+                }
+            }
+        }
+
+        // --- Funções de Lógica e Firestore ---
+
+        async function handleAddItem(event) {
+            event.preventDefault();
+            if (!state.userId) { showToast("Erro: Usuário não autenticado.", 'error'); return; }
+
+            const saveBtn = document.getElementById('save-item-btn');
+            saveBtn.disabled = true;
+            saveBtn.classList.add('btn-disabled');
+            saveBtn.textContent = 'Salvando...';
+
+            try {
+                const tagsRaw = document.getElementById('item-tags').value;
+                const tags = tagsRaw.split(',').map(tag => tag.trim()).filter(tag => tag);
+
+                const newItem = {
+                    title: document.getElementById('item-title').value,
+                    author: document.getElementById('item-author').value,
+                    pdfUrl: document.getElementById('item-pdf-link').value,
+                    type: document.getElementById('item-type').value,
+                    summary: '',
+                    tags: tags
+                };
+
+                const collectionPath = `users/${state.userId}/libraryItems`;
+                await addDoc(collection(db, collectionPath), newItem);
+                showToast("Item adicionado com sucesso!");
+                closeAddItemModal();
+
+            } catch (error) {
+                console.error("Erro ao adicionar item: ", error);
+                showToast("Falha ao adicionar item.", 'error');
+            } finally {
+                 saveBtn.disabled = false;
+                 saveBtn.classList.remove('btn-disabled');
+                 saveBtn.textContent = 'Salvar Item';
+            }
+        }
+
+        window.saveSummary = async () => {
+            if (!state.selectedItemId || !state.userId) return;
+            const summaryContent = quill.root.innerHTML;
+            const itemRef = doc(db, `users/${state.userId}/libraryItems`, state.selectedItemId);
+            try {
+                await updateDoc(itemRef, { summary: summaryContent });
+                showToast("Anotações salvas com sucesso!");
+            } catch (error) {
+                console.error("Erro ao salvar resumo: ", error);
+                showToast("Falha ao salvar anotações.", 'error');
+            }
+        }
+
+        window.deleteSelectedItem = () => {
+            if (!state.selectedItemId) return;
+            document.getElementById('delete-confirm-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        window.confirmDeletion = async () => {
+            closeDeleteModal();
+            if (!state.selectedItemId || !state.userId) return;
+
+            const itemRef = doc(db, `users/${state.userId}/libraryItems`, state.selectedItemId);
+            
+            try {
+                await deleteDoc(itemRef);
+                showToast("Item excluído com sucesso!");
+                state.selectedItemId = null;
+            } catch (error) {
+                console.error("Erro ao excluir item: ", error);
+                showToast("Falha ao excluir o item.", 'error');
+            }
+        }
+
+        function setupFirestoreListener() {
+            if (state.unsubscribe) state.unsubscribe();
+            if (!state.userId) return;
+            
+            const collectionPath = `users/${state.userId}/libraryItems`;
+            const q = collection(db, collectionPath);
+
+            state.unsubscribe = onSnapshot(q, (querySnapshot) => {
+                state.allItems = [];
+                querySnapshot.forEach((doc) => {
+                    state.allItems.push({ id: doc.id, ...doc.data() });
+                });
+                renderTagFilters();
+                renderItemsList();
+                updateDetailsView();
+            }, (error) => {
+                console.error("Erro no listener do Firestore:", error);
+                showToast("Erro ao sincronizar com o banco de dados.", "error");
+            });
+        }
+        
+        function main() {
+            const loadingScreen = document.getElementById('initial-loading-screen');
+            
+            // --- Variáveis de Configuração ---
+            const firebaseConfig = {
+  apiKey: "AIzaSyBfraKYZsHy1XIDe1b8q_fJoDC4bJ3_67Q",
+  authDomain: "biblioteca-digital-c875b.firebaseapp.com",
+  projectId: "biblioteca-digital-c875b",
+  storageBucket: "biblioteca-digital-c875b.firebasestorage.app",
+  messagingSenderId: "980211089751",
+  appId: "1:980211089751:web:e204579fbebc523323fe12",
+  measurementId: "G-ZBSWPF6WBL"
+};
+            let firebaseConfig;
+            let isConfigValid = false;
+
+            try {
+                firebaseConfig = JSON.parse(firebaseConfigFromEnv);
+                if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "...") {
+                    isConfigValid = true;
+                }
+            } catch (e) {
+                isConfigValid = false;
+            }
+            
+            if (!isConfigValid) {
+                loadingScreen.innerHTML = `
+                    <div class="text-center p-8">
+                        <i data-lucide="alert-triangle" class="mx-auto h-12 w-12 text-amber-500"></i>
+                        <h2 class="mt-6 text-2xl font-bold text-gray-900">Configuração Incompleta</h2>
+                        <p class="mt-2 text-gray-600">Este aplicativo precisa ser conectado a um projeto Firebase para funcionar. Por favor, siga as instruções de configuração para adicionar seu código 'firebaseConfig' ao arquivo HTML.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+            
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+            // --- Inicialização do Firebase ---
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            initializeUI();
+
+            onAuthStateChanged(auth, (user) => {
+                const authScreen = document.getElementById('auth-screen');
+                const mainApp = document.getElementById('main-app');
+                loadingScreen.classList.add('hidden'); 
+
+                if (user) {
+                    state.userId = user.uid;
+                    document.getElementById('user-email-display').textContent = user.email;
+                    setupFirestoreListener();
+                    authScreen.classList.add('hidden');
+                    mainApp.classList.remove('hidden');
+                } else {
+                    if (state.unsubscribe) state.unsubscribe();
+                    state.userId = null;
+                    state.allItems = [];
+                    renderItemsList(); 
+                    authScreen.classList.remove('hidden');
+                    mainApp.classList.add('hidden');
+                }
+            });
+        }
+
+        window.onload = main;
+    </script>
+</body>
+</html>
+
